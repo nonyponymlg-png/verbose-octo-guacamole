@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Evolving Emergent Nodal Network</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 20px;
+            background: #1a1a1a;
+            color: white;
+            font-family: Arial, sans-serif;
+        }
+        
+        .container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        
+        #networkCanvas {
+            border: 2px solid #333;
+            background: #0a0a0a;
+            margin-bottom: 20px;
+        }
+        
+        .controls {
+            margin-bottom: 20px;
+        }
+        
+        button {
+            padding: 10px 20px;
+            margin: 0 10px;
+            background: #4CAF50;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+        }
+        
+        button:hover {
+            background: #45a049;
+        }
+        
+        .stats {
+            display: flex;
+            gap: 20px;
+            margin-top: 10px;
+        }
+        
+        .stat-item {
+            padding: 10px;
+            background: #2a2a2a;
+            border-radius: 5px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Evolving Emergent Nodal Network</h1>
+        
+        <div class="controls">
+            <button onclick="addRandomNode()">Add Node</button>
+            <button onclick="evolveNetwork()">Evolve</button>
+            <button onclick="resetNetwork()">Reset</button>
+        </div>
+        
+        <canvas id="networkCanvas" width="800" height="600"></canvas>
+        
+        <div class="stats">
+            <div class="stat-item" id="nodeCount">Nodes: 0</div>
+            <div class="stat-item" id="connectionCount">Connections: 0</div>
+            <div class="stat-item" id="generationCount">Generation: 0</div>
+        </div>
+    </div>
+
+    <script>
+        class Node {
+            constructor(x, y, id) {
+                this.id = id;
+                this.x = x;
+                this.y = y;
+                this.radius = 8;
+                this.connections = [];
+                this.strength = 1.0;
+                this.color = this.getRandomColor();
+                this.age = 0;
+            }
+            
+            getRandomColor() {
+                const colors = ['#FF6B6B', '#4ECDC4', '#45B7D1', '#96CEB4', '#FFEAA7', '#DDA0DD', '#98D8C8'];
+                return colors[Math.floor(Math.random() * colors.length)];
+            }
+            
+            evolve() {
+                this.age++;
+                // Nodes slowly change color as they age
+                this.strength = Math.min(1.0, this.strength + 0.01);
+                
+                // Occasionally mutate position slightly
+                if (Math.random() < 0.1) {
+                    this.x += (Math.random() - 0.5) * 4;
+                    this.y += (Math.random() - 0.5) * 4;
+                }
+            }
+        }
+
+        class Connection {
+            constructor(node1, node2) {
+                this.node1 = node1;
+                this.node2 = node2;
+                this.strength = 0.1;
+                this.age = 0;
+            }
+            
+            evolve() {
+                this.age++;
+                // Connections strengthen over time if they persist
+                this.strength = Math.min(1.0, this.strength + 0.02);
+            }
+        }
+
+        class Network {
+            constructor() {
+                this.nodes = [];
+                this.connections = [];
+                this.generation = 0;
+                this.nodeIdCounter = 0;
+            }
+            
+            addNode(x, y) {
+                const node = new Node(x, y, this.nodeIdCounter++);
+                this.nodes.push(node);
+                return node;
+            }
+            
+            addConnection(node1, node2) {
+                // Check if connection already exists
+                const exists = this.connections.some(conn => 
+                    (conn.node1 === node1 && conn.node2 === node2) ||
+                    (conn.node1 === node2 && conn.node2 === node1)
+                );
+                
+                if (!exists) {
+                    const connection = new Connection(node1, node2);
+                    this.connections.push(connection);
+                    node1.connections.push(connection);
+                    node2.connections.push(connection);
+                }
+            }
+            
+            evolve() {
+                this.generation++;
+                
+                // Evolve existing nodes and connections
+                this.nodes.forEach(node => node.evolve());
+                this.connections.forEach(conn => conn.evolve());
+                
+                // Form new connections based on proximity
+                this.formNewConnections();
+                
+                // Prune weak connections
+                this.pruneWeakConnections();
+                
+                // Occasionally merge very close nodes
+                if (Math.random() < 0.05) {
+                    this.mergeCloseNodes();
+                }
+            }
+            
+            formNewConnections() {
+                for (let i = 0; i < this.nodes.length; i++) {
+                    for (let j = i + 1; j < this.nodes.length; j++) {
+                        const node1 = this.nodes[i];
+                        const node2 = this.nodes[j];
+                        const distance = this.getDistance(node1, node2);
+                        
+                        // Higher probability of connection for closer nodes
+                        if (distance < 100 && Math.random() < 0.3) {
+                            this.addConnection(node1, node2);
+                        }
+                    }
+                }
+            }
+            
+            pruneWeakConnections() {
+                this.connections = this.connections.filter(conn => {
+                    const shouldKeep = conn.strength > 0.2;
+                    
+                    if (!shouldKeep) {
+                        // Remove from nodes' connection lists
+                        const index1 = conn.node1.connections.indexOf(conn);
+                        const index2 = conn.node2.connections.indexOf(conn);
+                        if (index1 > -1) conn.node1.connections.splice(index1, 1);
+                        if (index2 > -1) conn.node2.connections.splice(index2, 1);
+                    }
+                    
+                    return shouldKeep;
+                });
+            }
+            
+            mergeCloseNodes() {
+                for (let i = 0; i < this.nodes.length; i++) {
+                    for (let j = i + 1; j < this.nodes.length; j++) {
+                        const node1 = this.nodes[i];
+                        const node2 = this.nodes[j];
+                        const distance = this.getDistance(node1, node2);
+                        
+                        if (distance < 20) {
+                            // Merge node2 into node1
+                            node1.x = (node1.x + node2.x) / 2;
+                            node1.y = (node1.y + node2.y) / 2;
+                            node1.strength += node2.strength;
+                            
+                            // Transfer connections
+                            node2.connections.forEach(conn => {
+                                const otherNode = conn.node1 === node2 ? conn.node2 : conn.node1;
+                                if (otherNode !== node1) {
+                                    this.addConnection(node1, otherNode);
+                                }
+                            });
+                            
+                            // Remove node2
+                            this.nodes.splice(j, 1);
+                            return; // Only merge one pair per evolution
+                        }
+                    }
+                }
+            }
+            
+            getDistance(node1, node2) {
+                const dx = node1.x - node2.x;
+                const dy = node1.y - node2.y;
+                return Math.sqrt(dx * dx + dy * dy);
+            }
+        }
+
+        // Initialize network and canvas
+        const canvas = document.getElementById('networkCanvas');
+        const ctx = canvas.getContext('2d');
+        const network = new Network();
+
+        // Add some initial nodes
+        function initializeNetwork() {
+            for (let i = 0; i < 8; i++) {
+                const x = Math.random() * (canvas.width - 40) + 20;
+                const y = Math.random() * (canvas.height - 40) + 20;
+                network.addNode(x, y);
+            }
+        }
+
+        function drawNetwork() {
+            // Clear canvas
+            ctx.fillStyle = '#0a0a0a';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            // Draw connections
+            network.connections.forEach(conn => {
+                ctx.beginPath();
+                ctx.moveTo(conn.node1.x, conn.node1.y);
+                ctx.lineTo(conn.node2.x, conn.node2.y);
+                
+                // Line width and opacity based on strength
+                ctx.lineWidth = conn.strength * 3;
+                ctx.strokeStyle = `rgba(255, 255, 255, ${conn.strength * 0.7})`;
+                ctx.stroke();
+            });
+            
+            // Draw nodes
+            network.nodes.forEach(node => {
+                ctx.beginPath();
+                ctx.arc(node.x, node.y, node.radius * node.strength, 0, 2 * Math.PI);
+                ctx.fillStyle = node.color;
+                ctx.fill();
+                
+                // Node border
+                ctx.strokeStyle = '#ffffff';
+                ctx.lineWidth = 1;
+                ctx.stroke();
+                
+                // Node ID
+                ctx.fillStyle = '#ffffff';
+                ctx.font = '10px Arial';
+                ctx.fillText(node.id, node.x - 5, node.y - 10);
+            });
+            
+            // Update stats
+            document.getElementById('nodeCount').textContent = `Nodes: ${network.nodes.length}`;
+            document.getElementById('connectionCount').textContent = `Connections: ${network.connections.length}`;
+            document.getElementById('generationCount').textContent = `Generation: ${network.generation}`;
+        }
+
+        // Control functions
+        function addRandomNode() {
+            const x = Math.random() * (canvas.width - 40) + 20;
+            const y = Math.random() * (canvas.height - 40) + 20;
+            network.addNode(x, y);
+            drawNetwork();
+        }
+
+        function evolveNetwork() {
+            network.evolve();
+            drawNetwork();
+        }
+
+        function resetNetwork() {
+            network.nodes = [];
+            network.connections = [];
+            network.generation = 0;
+            network.nodeIdCounter = 0;
+            initializeNetwork();
+            drawNetwork();
+        }
+
+        // Make network interactive
+        canvas.addEventListener('click', (event) => {
+            const rect = canvas.getBoundingClientRect();
+            const x = event.clientX - rect.left;
+            const y = event.clientY - rect.top;
+            network.addNode(x, y);
+            drawNetwork();
+        });
+
+        // Auto-evolution
+        let autoEvolve = false;
+        setInterval(() => {
+            if (autoEvolve) {
+                evolveNetwork();
+            }
+        }, 1000);
+
+        // Start/stop auto-evolution with spacebar
+        document.addEventListener('keydown', (event) => {
+            if (event.code === 'Space') {
+                autoEvolve = !autoEvolve;
+                event.preventDefault();
+            }
+        });
+
+        // Initialize and draw
+        initializeNetwork();
+        drawNetwork();
+    </script>
+</body>
+</html>
